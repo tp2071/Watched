@@ -1,1 +1,11 @@
-{"movies": [], "series": []}
+{
+  "movies": [],
+  "series": [
+    {
+      "id": "f47cf948-704b-4638-afda-ed6717625cbe",
+      "title": "Family Guy",
+      "cover": "",
+      "seasons": []
+    }
+  ]
+}
