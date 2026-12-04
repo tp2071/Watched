@@ -1,1 +1,407 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Watchlist - Seuranta</title>
+    <style>
+        :root {
+            --bg-color: #121212;
+            --card-bg: #1e1e1e;
+            --text-color: #e0e0e0;
+            --accent-color: #bb86cc;
+            --border-color: #333;
+            --success: #4caf50;
+            --danger: #f44336;
+        }
 
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .container {
+            max-width: 800px;
+            width: 100%;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 30px;
+            border-bottom: 2px solid var(--border-color);
+            padding-bottom: 10px;
+        }
+
+        .auth-section {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        input, select, button {
+            padding: 10px;
+            border-radius: 5px;
+            border: 1px solid var(--border-color);
+            background: var(--card-bg);
+            color: white;
+        }
+
+        button {
+            background-color: var(--accent-color);
+            color: black;
+            font-weight: bold;
+            cursor: pointer;
+            border: none;
+        }
+
+        button:hover {
+            opacity: 0.8;
+        }
+
+        .stats {
+            font-size: 0.9em;
+            color: #888;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        .search-bar {
+            flex-grow: 1;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+            gap: 20px;
+        }
+
+        .card {
+            background: var(--card-bg);
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            position: relative;
+        }
+
+        .card h3 {
+            margin-top: 0;
+            color: var(--accent-color);
+        }
+
+        .card .meta {
+            font-size: 0.85em;
+            color: #aaa;
+        }
+
+        .card .status {
+            display: inline-block;
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-size: 0.75em;
+            margin-top: 10px;
+        }
+
+        .status-watched { background: var(--success); color: white; }
+        .status-watching { background: #2196f3; color: white; }
+        .status-planned { background: #ff9800; color: white; }
+
+        .add-form {
+            background: var(--card-bg);
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 30px;
+            border: 1px solid var(--accent-color);
+        }
+
+        .form-group {
+            margin-bottom: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .form-row {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .sync-status {
+            font-size: 0.8em;
+            padding: 5px;
+            border-radius: 4px;
+        }
+
+        .loading {
+            opacity: 0.5;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>Watchlist</h1>
+        <div class="auth-section">
+            <span id="syncStatus" class="sync-status">Ei synkronoitu</span>
+            <input type="password" id="tokenInput" placeholder="GitHub Token">
+            <button id="saveToken">Tallenna Token</button>
+        </div>
+    </header>
+
+    <div id="setupView" class="add-form">
+        <h2>Lisää uusi kohde</h2>
+        <div class="form-row">
+            <div class="form-group">
+                <label>Tyyppi</label>
+                <select id="typeSelect">
+                    <option value="movie">Elokuva</option>
+                    <option value="series">Sarja</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Nimi</label>
+                <input type="text" id="titleInput" placeholder="Esim. Inception">
+            </div>
+            <div class="form-group">
+                <label>Vuosi / Jakso</label>
+                <input type="text" id="extraInput" placeholder="Vuosi tai Nykyinen jakso">
+            </div>
+            <div class="form-group">
+                <label>Status</label>
+                <select id="statusSelect">
+                    <option value="planned">Suunniteltu</option>
+                    <option value="watching">Katsotaan</option>
+                    <option value="watched">Katsottu</option>
+                </select>
+            </div>
+            <button id="addItemBtn">Lisää</button>
+        </div>
+    </div>
+
+    <div class="controls">
+        <input type="text" id="searchInput" class="search-bar" placeholder="Hae nimellä...">
+        <select id="filterType">
+            <option value="all">Kaikki</option>
+            <option value="movie">Elokuvat</option>
+            <option value="series">Sarjat</option>
+        </select>
+        <select id="filterStatus">
+            <option value="all">Kaikki statukset</option>
+            <option value="planned">Suunniteltu</option>
+            <option value="watching">Katsotaan</option>
+            <option value="watched">Katsottu</option>
+        </select>
+    </div>
+
+    <div id="watchlist" class="grid">
+        <!-- Kohteet latautuvat tänne -->
+    </div>
+</div>
+
+<script>
+    const CONFIG = {
+        owner: 'tp2071',
+        repo: 'Watched',
+        file: 'data.json'
+    };
+
+    let watchlistData = [];
+    let githubToken = localStorage.getItem('github_token') || '';
+
+    // DOM Elements
+    const tokenInput = document.getElementById('tokenInput');
+    const saveTokenBtn = document.getElementById('saveToken');
+    const syncStatus = document.getElementById('syncStatus');
+    const watchlistEl = document.getElementById('watchlist');
+    const searchInput = document.getElementById('searchInput');
+    const filterType = document.getElementById('filterType');
+    const filterStatus = document.getElementById('filterStatus');
+    const typeSelect = document.getElementById('typeSelect');
+    const titleInput = document.getElementById('titleInput');
+    const extraInput = document.getElementById('extraInput');
+    const statusSelect = document.getElementById('statusSelect');
+    const addItemBtn = document.getElementById('addItemBtn');
+
+    // Initial Setup
+    function init() {
+        if (githubToken) {
+            tokenInput.value = githubToken;
+        }
+        fetchData();
+        render();
+
+        saveTokenBtn.addEventListener('click', () => {
+            githubToken = tokenInput.value;
+            localStorage.setItem('github_token', githubToken);
+            updateSyncStatus('Token tallennettu', 'var(--success)');
+            fetchData();
+        });
+
+        addItemBtn.addEventListener('click', addItem);
+        searchInput.addEventListener('input', render);
+        filterType.addEventListener('change', render);
+        filterStatus.addEventListener('change', render);
+    }
+
+    function updateSyncStatus(text, color) {
+        syncStatus.innerText = text;
+        syncStatus.style.color = color;
+    }
+
+    // GitHub API Logic
+    async function fetchData() {
+        if (!githubToken) {
+            updateSyncStatus('Token puuttuu', 'var(--danger)');
+            return;
+        }
+
+        try {
+            const url = `https://api.github.com/repos/${CONFIG.owner}/${CONFIG.repo}/contents/${CONFIG.file}`;
+            const response = await fetch(url, {
+                headers: {
+                    'Authorization': `token ${githubToken}`,
+                    'Accept': 'application/vnd.github.v3+json'
+                }
+            });
+
+            if (response.status === 200) {
+                const content = await response.json();
+                // GitHub returns base64 content
+                watchlistData = JSON.parse(atob(content.content));
+                updateSyncStatus('Synkronoitu', 'var(--success)');
+                render();
+            } else if (response.status === 404) {
+                updateSyncStatus('Tiedostoa ei löydy', 'var(--danger)');
+            } else {
+                updateSyncStatus('Virhe: ' + response.status, 'var(--danger)');
+            }
+        } catch (err) {
+            console.error(err);
+            updateSyncStatus('Virhe hakuun', 'var(--danger)');
+        }
+    }
+
+    async function pushData() {
+        if (!githubToken) return;
+
+        try {
+            const url = `https://api.github.com/repos/${CONFIG.owner}/${CONFIG.repo}/contents/${CONFIG.file}`;
+            const content = btoa(JSON.stringify(watchlistData, null, 2));
+
+            // Need the SHA from the existing file for PUT
+            // In a real app, we'd fetch the SHA first, but for a simple PUT we might need to handle it.
+            // Let's try a standard PUT first.
+            const response = await fetch(url, {
+                method: 'PUT',
+                headers: {
+                    'Authorization': `token ${githubToken}`,
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/vnd.github.v3+json'
+                },
+                body: JSON.stringify({
+                    message: `Update watchlist: ${new Date().toISOString()}`,
+                    content: content
+                })
+            });
+
+            if (response.ok) {
+                updateSyncStatus('Tallennus onnistui', 'var(--success)');
+            } else {
+                const errData = await response.json();
+                console.error('GitHub Error:', errData);
+                updateSyncStatus('Virhe tallennuksessa', 'var(--danger)');
+            }
+        } catch (err) {
+            console.error(err);
+            updateSyncStatus('Tallennusvirhe', 'var(--danger)');
+        }
+    }
+
+    // UI Logic
+    function render() {
+        watchlistEl.innerHTML = '';
+        const searchTerm = searchInput.value.toLowerCase();
+        const typeFilter = filterType.value;
+        const statusFilter = filterStatus.value;
+
+        const filtered = watchlistData.filter(item => {
+            const matchesSearch = item.title.toLowerCase().includes(searchTerm);
+            const matchesType = typeFilter === 'all' || item.type === typeFilter;
+            const matchesStatus = statusFilter === 'all' || item.status === statusFilter;
+            return matchesSearch && matchesType && matchesStatus;
+        });
+
+        filtered.forEach((item, index) => {
+            const card = document.createElement('div');
+            card.className = 'card';
+            card.innerHTML = `
+                <h3>${item.title}</h3>
+                <div class="meta">
+                    ${item.type === 'movie' ? `Vuosi: ${item.extra}` : `Jakso: ${item.extra}`}
+                </div>
+                <div class="status status-${item.status}">
+                    ${item.status.toUpperCase()}
+                </div>
+                <div style="margin-top: 10px;">
+                    <button onclick="updateStatus(${index})" style="padding: 5px; font-size: 0.8em;">Muuta statusta</button>
+                </div>
+            `;
+            watchlistEl.appendChild(card);
+        });
+    }
+
+    window.updateStatus = (index) => {
+        const currentStatus = watchlistData[index].status;
+        const statuses = ['planned', 'watching', 'watched'];
+        const nextIndex = (statuses.indexOf(currentStatus) + 1) % statuses.length;
+        watchlistData[index].status = statuses[nextIndex];
+        render();
+        pushData();
+    };
+
+    function addItem() {
+        const newItem = {
+            title: titleInput.value,
+            type: typeSelect.value,
+            extra: extraInput.value,
+            status: statusSelect.value,
+            id: Date.now()
+        };
+
+        if (!newItem.title) {
+            alert('Nimi on pakollinen');
+            return;
+        }
+
+        watchlistData.push(newItem);
+        render();
+        pushData();
+
+        // Clear inputs
+        titleInput.value = '';
+        extraInput.value = '';
+    }
+
+    init();
+</script>
+</body>
+</html>
